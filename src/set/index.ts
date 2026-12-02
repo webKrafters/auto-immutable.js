@@ -7,9 +7,14 @@ import {
 	type Value
 } from '..';
 
+interface ChangeInfoInternal extends ChangeInfo {
+	rawPaths :  ChangeInfo["paths"];
+}
+
 type ChangeHandler = (
-    changes : ChangeInfo["changes"],
-    paths : ChangeInfo["paths"]
+    changes : ChangeInfoInternal["changes"],
+    paths : ChangeInfoInternal["paths"],
+	rawPaths : ChangeInfoInternal["rawPaths"]
 ) => void;
 
 import isEqual from 'lodash.isequal';
@@ -18,11 +23,12 @@ import clonedeep from '@webkrafters/clone-total';
 import getProperty from '@webkrafters/get-property';
 
 import {
-	arrangePropertyPaths,
 	isDataContainer,
 	isPlainObject,
 	set as setProperty
 } from '../utils';
+
+import { arrange, ArrayPathResolver, createSorter } from '../utils/property-path';
 
 import tagFunctions, {
 	isArrayOnlyTag,
@@ -274,28 +280,36 @@ function setValue<T extends Value>(
 		}
 	}
 	if( onValueChange && stats.hasChanges ) {
-		const { changes, paths } = distillChanges( value, stats.changedPathTable );
-		onValueChange( changes, paths );
+		const {
+			changes,
+			paths,
+			rawPaths
+		 } = distillChanges( value, stats.changedPathTable );
+		onValueChange( changes, paths, rawPaths );
 	}
 }
 
 function distillChanges<T extends object>(
 	source : T,
 	changedPaths : Array<Array<KeyType>>
-) : ChangeInfo {
-	let propertyPathMap : {[x:string]: Array<KeyType>} = {};
+) : ChangeInfoInternal {
+	const propertyPathMap = {} as {[x:string]: Array<KeyType>};
 	for( let path of changedPaths ) {
 		path = path.slice( 1 );
 		propertyPathMap[ path.join( '.' ) ] = path;
 	}
-	let changes = {};
-	const paths : Array<Array<string>> = [];
-	for( const path of arrangePropertyPaths(
-		Object.keys( propertyPathMap )
-	) ) {
-		let pathTokens = propertyPathMap[ path ];
-		paths.push( pathTokens as string[] );
-		changes = setProperty( changes, pathTokens, clonedeep( getProperty( source, pathTokens )._value ) );
+	const res : ChangeInfoInternal = {
+		changes: {},
+		paths: [],
+		rawPaths: []
 	}
-	return { changes, paths };
+	const indexPathResolver = new ArrayPathResolver( source );
+	for( const path of arrange( Object.keys( propertyPathMap ) ) ) {
+		let pathTokens = propertyPathMap[ path ] as Array<string>;
+		res.rawPaths.push( pathTokens );
+		res.paths.push( ...( indexPathResolver.set( pathTokens ).matrix ?? [ pathTokens ] ) as ChangeInfo["paths"] );
+		res.changes = setProperty( res.changes, pathTokens, clonedeep( getProperty( source, pathTokens )._value ) );
+	}
+	res.paths = createSorter()( res.paths ) as Array<Array<string>>;
+	return res;
 }

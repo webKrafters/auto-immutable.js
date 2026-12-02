@@ -7,9 +7,7 @@ import type {
 	UpdatePayloadArrayCoreCloneable,
 	UpdatePayloadCore,
 	UpdatePayloadCoreCloneable,
-    Value,
-    ValueObject,
-    ValueObjectCloneable
+    Value
 } from '.';
 
 import clonedeep from '@webkrafters/clone-total';
@@ -87,11 +85,11 @@ export class Connection<T extends Value> {
         deps.setValue(
             this._source.map.get( this._source.key ).origin,
             changes,
-            ( changes, paths ) => {
+            ( changes, paths, rawPaths ) => {
                 const sharedChanges = clonedeep( changes );
                 this._source.map
                     .get( this._source.key )
-                    .atomize( changes, paths );
+                    .atomize( changes, rawPaths );
                 onComplete(
                     makeReadonly( sharedChanges ),
                     makeReadonly( paths )

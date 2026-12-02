@@ -18,29 +18,29 @@ export type GetElementType<T> = T extends Array<infer U> ? U : T;
 
 import type AtomNode from './model/accessor-cache/repository/atom-value/node';
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/clear-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/clear-usage/} */
 export type ClearTag = typeof CLEAR_TAG;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/delete-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/delete-usage/} */
 export type DeleteTag = typeof DELETE_TAG;
 
 export type GlobalSelector = typeof GLOBAL_SELECTOR;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/move-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/move-usage/} */
 export type MoveTag = typeof MOVE_TAG;
 
 export type NullSelector = typeof NULL_SELECTOR;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/push-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/push-usage/} */
 export type PushTag = typeof PUSH_TAG;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/replace-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/replace-usage/} */
 export type ReplaceTag = typeof REPLACE_TAG;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/set-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/set-usage/} */
 export type SetTag = typeof SET_TAG;
 
-/** @see {@link https://auto-immutable.js.org/api/set/method/tags/splice-usage} */
+/** @see {@link https://auto-immutable.js.org/api/set/method/tags/splice-usage/} */
 export type SpliceTag = typeof SPLICE_TAG;
 
 export type KeyType = number|string|symbol;
