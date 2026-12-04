@@ -1,4 +1,5 @@
 import {
+	Listener,
 	type AccessorPayload,
 	type AccessorResponse,
 	type ChangeInfo,
@@ -34,6 +35,9 @@ class AccessorCache<T extends Value> {
 
 	private _accessRegister : { [ regKey : string ]: Accessor<T> } = {};
 
+	private _clientListeners = new Map<string, Set<Listener>>();
+
+
 	/** A map of { source path id : Atom Value Node } */
 	private _atomRegister : AccessorPayload<T> = {};
 
@@ -60,6 +64,18 @@ class AccessorCache<T extends Value> {
 		paths : ChangeInfo["paths"]
 	) : void {
 		paths.length && this._valueRepo.mergeChanges( changes, paths );
+	}
+
+	broadcastBy(
+		clientId : string,
+		changes : Readonly<ChangeInfo["changes"]>,
+		changedPaths : Readonly<ChangeInfo["paths"]>
+	) {
+		for( const group of this._clientListeners ) {
+			for( const listener of group[ 1 ] ) {
+				listener( changes, changedPaths, clientId );
+			}
+		}
 	}
 
 	/**
@@ -95,11 +111,23 @@ class AccessorCache<T extends Value> {
 		return res;
 	}
 
+	listen( clientId : string, listener : Listener ) {
+		let listeners = this._getListenersBy( clientId );
+		if( listeners ) {
+			listeners.add( listener );
+			return;
+		}
+		listeners = new Set<Listener>();
+		listeners.add( listener );
+		this._clientListeners.set( clientId, listeners );
+	}
+
 	/**
 	 * Unlinks a consumer from the cache: performing synchronized value \
 	 * cleanup
 	 */
 	unlinkClient( clientId : string ) {
+		this._clientListeners.delete( clientId );
 		const register = this._accessRegister;
 		for( const regKey in register ) {
 			const v = register[ regKey ];
@@ -109,6 +137,13 @@ class AccessorCache<T extends Value> {
 			this._accessorAgeTable.remove( regKey );
 			delete register[ regKey ];
 		}
+	}
+
+	unlisten( clientId : string, listener : Listener ) {
+		const group = this._getListenersBy( clientId );
+		if( !group ) { return }
+		group.delete( listener );
+		!group.size && this._clientListeners.delete( clientId );
 	}
 
 	protected _getAccessedPathGroupsBy( clientId : string ) {
@@ -123,6 +158,10 @@ class AccessorCache<T extends Value> {
 			observations.push( sourcePaths );
 		}
 		return observations;
+	}
+	
+	private _getListenersBy( clientId : string ) {
+		return this._clientListeners.get( clientId );
 	}
 
 	private _manageAccessorSenescence() {

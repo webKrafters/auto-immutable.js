@@ -15,7 +15,7 @@ import { Immutable } from './main';
 import { deps, Connection } from './connection';
 import clonedeep from '@webkrafters/clone-total';
 
-import createSourceData from './test-artifacts/data/create-data-obj';
+import createSourceData, { SourceData } from './test-artifacts/data/create-data-obj';
 
 type Data = Value & {
     a : number,
@@ -31,7 +31,7 @@ describe( 'Connection class', () => {
         imDeps.assignCache = () => cache;
         const expectedId = 'TEST ID';
         const key = new Immutable<T>( originData );
-        const map = new WeakMap();
+        const map = new WeakMap<Immutable<T>, AccessorCache<T>>();
         map.set( key, imDeps.assignCache() );
         const cn = new Connection<T>( expectedId, { key, map } );
         const teardown = () => {
@@ -183,7 +183,7 @@ describe( 'Connection class', () => {
                         minutes: 5
                     },
                     year: 2026
-                } as typeof sourceData["registered"]
+                } as SourceData["registered"]
             });
             expect( a.connection.get( propertyPath ) )
                 .toEqual({ [ propertyPath ]: 22 });
@@ -199,6 +199,244 @@ describe( 'Connection class', () => {
                 .toEqual({ [ propertyPath ]: 16 });
 
             jest.useRealTimers();
+        } );
+    } );
+    describe( 'update notification sharing', () => {
+
+        const {
+            connection: cn0,
+            expectedId: cnId0,
+            teardown,
+            ...artifacts
+        } = setup( createSourceData() );
+
+        const cnId1 = 'NEW CONNECTION 1';
+        const cnId2 = 'NEW CONNECTION 2';
+
+        const cn1 = new Connection( cnId1, artifacts );
+        const cn2 = new Connection( cnId2, artifacts );
+        
+        const cnWatch00 = jest.fn();
+        const cnWatch01 = jest.fn();
+
+        const cnWatch10 = jest.fn();
+        const cnWatch11 = jest.fn();
+        
+        const cnWatch20 = jest.fn();
+        const cnWatch21 = jest.fn();
+        const cnWatch22 = jest.fn();
+        
+        const sharedWatch = jest.fn();
+        
+        afterAll(() => {
+            teardown();
+            jest.useRealTimers();
+        });
+        beforeAll(() => { jest.useFakeTimers() });
+        beforeEach(() => {
+            jest.useFakeTimers();
+
+            cnWatch00.mockClear();
+            cnWatch01.mockClear();
+
+            cnWatch10.mockClear();
+            cnWatch11.mockClear();
+
+            cnWatch20.mockClear();
+            cnWatch21.mockClear();
+            cnWatch22.mockClear();
+
+            sharedWatch.mockClear();
+        });
+        test( 'none watchers notified when none registered', () => {
+            cn1.set({ favoriteFruit: 'Papaya' } as unknown as SourceData );
+
+            expect( cnWatch00 ).not.toHaveBeenCalled();
+            expect( cnWatch01 ).not.toHaveBeenCalled();
+
+            expect( cnWatch10 ).not.toHaveBeenCalled();
+            expect( cnWatch11 ).not.toHaveBeenCalled();
+
+            expect( cnWatch20 ).not.toHaveBeenCalled();
+            expect( cnWatch21 ).not.toHaveBeenCalled();
+            expect( cnWatch22 ).not.toHaveBeenCalled();
+
+            expect( sharedWatch ).not.toHaveBeenCalled();
+        } );
+        test( 'notifies only registered connection #0 watchers', () => {
+
+            cn0.watch( cnWatch00 );
+            cn0.watch( cnWatch01 );
+
+            cn0.set({ favoriteFruit: 'Mango' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'Mango' }, [[ 'favoriteFruit' ]], cnId0 ];
+
+            expect( cnWatch00 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch00 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch01 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch01 ).toHaveBeenCalledWith( ...expected );
+
+            expect( cnWatch10 ).not.toHaveBeenCalled();
+            expect( cnWatch11 ).not.toHaveBeenCalled();
+
+            expect( cnWatch20 ).not.toHaveBeenCalled();
+            expect( cnWatch21 ).not.toHaveBeenCalled();
+            expect( cnWatch22 ).not.toHaveBeenCalled();
+
+            expect( sharedWatch ).not.toHaveBeenCalled();
+        } );
+        test( 'notifies only registered connection #0 and #1 watchers', () => {
+
+            cn1.watch( cnWatch10 );
+            cn1.watch( cnWatch11 );
+
+            cn1.set({ favoriteFruit: 'Banana' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'Banana' }, [[ 'favoriteFruit' ]], cnId1 ];
+            
+            expect( cnWatch00 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch00 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch01 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch01 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch10 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch10 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch11 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch11 ).toHaveBeenCalledWith( ...expected );
+
+            expect( cnWatch20 ).not.toHaveBeenCalled();
+            expect( cnWatch21 ).not.toHaveBeenCalled();
+            expect( cnWatch22 ).not.toHaveBeenCalled();
+
+            expect( sharedWatch ).not.toHaveBeenCalled();
+        } );
+        test( 'notifies only registered connection #0, #1 and #2 watchers', () => {
+
+            cn2.watch( cnWatch20 );
+            cn2.watch( cnWatch21 );
+            cn2.watch( cnWatch22 );
+
+            cn2.set({ favoriteFruit: 'Orange' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'Orange' }, [[ 'favoriteFruit' ]], cnId2 ];
+            
+            expect( cnWatch00 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch00 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch01 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch01 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch10 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch10 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch11 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch11 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch20 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch20 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch21 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch21 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch22 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch22 ).toHaveBeenCalledWith( ...expected );
+
+            expect( sharedWatch ).not.toHaveBeenCalled();
+        } );
+        test( 'notifies shared watchers across all connections who registered them in addition to registered connection #0, #1 and #2 watchers', () => {
+
+            cn0.watch( sharedWatch );
+            cn1.watch( sharedWatch );
+            cn2.watch( sharedWatch );
+
+            cn1.set({ favoriteFruit: 'Kiwi' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'Kiwi' }, [[ 'favoriteFruit' ]], cnId1 ];
+            
+            expect( cnWatch00 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch00 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch01 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch01 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch10 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch10 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch11 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch11 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch20 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch20 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch21 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch21 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch22 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch22 ).toHaveBeenCalledWith( ...expected );
+
+            expect( sharedWatch ).toHaveBeenCalledTimes( 3 );
+            expect( sharedWatch ).toHaveBeenCalledWith( ...expected );
+        } );
+        test( 'notifies only still remaining shared watchers across connections who registered them in addition to registered connection #0, #1 and #2 watchers', () => {
+
+            cn1.unwatch( sharedWatch );
+            cn1.unwatch( cnWatch11 );
+
+            cn2.set({ favoriteFruit: 'GrapeFruit' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'GrapeFruit' }, [[ 'favoriteFruit' ]], cnId2 ];
+            
+            expect( cnWatch00 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch00 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch01 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch01 ).toHaveBeenCalledWith( ...expected );
+            
+            expect( cnWatch10 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch10 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch11 ).not.toHaveBeenCalled();
+            
+            expect( cnWatch20 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch20 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch21 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch21 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch22 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch22 ).toHaveBeenCalledWith( ...expected );
+
+            expect( sharedWatch ).toHaveBeenCalledTimes( 2 ); // no longer calling shared watcher registered by connection #1
+            expect( sharedWatch ).toHaveBeenCalledWith( ...expected );
+        } );
+        test( 'will no longer notifies watchers registered by disconnected connections', () => {
+
+            cn0.disconnect();
+
+            cn2.set({ favoriteFruit: 'Pineapple' } as unknown as SourceData );
+
+            jest.runAllTimers();
+
+            const expected = [ { favoriteFruit: 'Pineapple' }, [[ 'favoriteFruit' ]], cnId2 ];
+            
+            expect( cnWatch00 ).not.toHaveBeenCalled();
+            expect( cnWatch01 ).not.toHaveBeenCalled();
+            
+            expect( cnWatch10 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch10 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch11 ).not.toHaveBeenCalled();
+            
+            expect( cnWatch20 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch20 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch21 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch21 ).toHaveBeenCalledWith( ...expected );
+            expect( cnWatch22 ).toHaveBeenCalledTimes( 1 );
+            expect( cnWatch22 ).toHaveBeenCalledWith( ...expected );
+
+            expect( sharedWatch ).toHaveBeenCalledTimes( 1 );  // no longer calling shared watcher registered by connections #0 and #1
+            expect( sharedWatch ).toHaveBeenCalledWith( ...expected );
+
+            cn1.disconnect();
+            cn2.disconnect();
         } );
     } );
     describe( 'disconnection', () => {
@@ -266,7 +504,6 @@ describe( 'Connection class', () => {
     test( 'runs full fetch on complex paths', () => {
         jest.useFakeTimers();
         const source = createSourceData();
-        type Data = typeof source;
         const { connection } = setup( source );
         const sMap = [
             'friends[1].name',
@@ -299,7 +536,7 @@ describe( 'Connection class', () => {
                     }
                 }
             } 
-        } as unknown as Data );
+        } as unknown as SourceData );
         const updatedDataEquiv = createSourceData();
         updatedDataEquiv.friends[ 1 ].name.last = 'NEW LNAME';
         updatedDataEquiv.history.places[ 2 ].city = 'Marakesh';
@@ -322,7 +559,6 @@ describe( 'Connection class', () => {
         jest.useFakeTimers();
          
         const source = createSourceData();
-        type Data = typeof source;
         const { connection } = setup( source );
 
         expect( connection.get() ).toEqual({[ GLOBAL_SELECTOR ]: source });
@@ -335,11 +571,11 @@ describe( 'Connection class', () => {
                     '2': {
                         city: 'Marakesh',
                         country: 'Morocco'
-                    } as unknown as Data["history"]["places"][0]
-                } as unknown as Data["history"]["places"]
+                    } as unknown as SourceData["history"]["places"][0]
+                } as unknown as SourceData["history"]["places"]
             },
             tags: { [ DELETE_TAG ]: [ 3, 5 ] }
-        } as unknown as Data );
+        } as unknown as SourceData );
         const defaultState = createSourceData();
         const expectedValue = { ...defaultState };
         expectedValue.friends = [ 0, 2, 1 ].map( i => defaultState.friends[ i ] );

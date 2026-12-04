@@ -127,7 +127,8 @@ export interface ChangeInfo {
 
 export type Listener = (
     changes : Readonly<ChangeInfo["changes"]>,
-    paths : Readonly<ChangeInfo["paths"]>
+    paths : Readonly<ChangeInfo["paths"]>,
+    callerId? : string
 ) => void;
 
 export type UpdatePayloadCore<T extends (Array<any>|Value)> =
