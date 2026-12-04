@@ -21,6 +21,7 @@
     "@types/jest": "^29.5.12",
     "@types/lodash": "^4.17.0",
     "@types/lodash.isequal": "^4.5.8",
+    "@types/lodash.isinteger": "^4.0.9",
     "@types/lodash.isplainobject": "^4.0.9",
     "@types/node": "^20.13.0",
     "@webkrafters/clone-total": "^1.0.1",
@@ -60,6 +61,7 @@
     "@webkrafters/timed-map": ">= 2.0.0",
     "lodash.isempty": ">= 0.1.0",
     "lodash.isequal": ">= 0.1.0",
+    "lodash.isinteger": ">= 0.1.0",
     "lodash.isplainobject": ">= 1.0.0"
   },
   "publishConfig": {
@@ -78,5 +80,5 @@
     "test:watch": "jest --updateSnapshot --watchAll"
   },
   "types": "dist/index.d.ts",
-  "version": "2.0.5"
+  "version": "2.1.0"
 }

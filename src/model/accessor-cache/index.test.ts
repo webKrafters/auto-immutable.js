@@ -366,4 +366,113 @@ describe( 'AccessorCache class', () => {
 			expect( cache.getAccessedPathGroupsBy( 'CLIENT_5' ) ).toEqual([[ 'z[0]', 'b' ] /* weird rearrangement of `accessedPathsB` */ ]);
 		} );
 	} );
+	describe( 'change notiification management', () => {
+		const cache = new AccessorCache({});
+
+		const clientId = 'TEST_CALLER';
+		const changes = expect.anything();
+		const changedPaths = [] as Array<Array<any>>;
+
+		const cb0 = jest.fn();
+		const cb1 = jest.fn();
+		const cb2 = jest.fn();
+
+		afterEach(() => {
+			cb0.mockClear();
+			cb1.mockClear();
+			cb2.mockClear();
+		});
+		test( 'call no callbacks, none registered yet', () => {
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).not.toHaveBeenCalled();
+			expect( cb1 ).not.toHaveBeenCalled();
+			expect( cb2 ).not.toHaveBeenCalled();
+		} );
+		test( 'calls only registered callbacks', () => {
+			cache.listen( 'CLIENT_0', cb0 );
+			cache.listen( 'CLIENT_0', cb1 );
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).toHaveBeenCalledTimes( 1 );
+			expect( cb0 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).not.toHaveBeenCalled();
+		} );
+		test( 'calls all registered callbacks', () => {
+			cache.listen( 'CLIENT_1', cb2 );
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).toHaveBeenCalledTimes( 1 );
+			expect( cb0 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).toHaveBeenCalledTimes( 1 );
+			expect( cb2 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+		} );
+		test( 'only calls still remaining registered callbacks', () => {
+			cache.unlisten( 'CLIENT_0', cb0 );
+			cache.unlisten( 'CLIENT_1', cb2 );
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).not.toHaveBeenCalled();
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).not.toHaveBeenCalled();
+		} );
+		test( 'attempt to unlisten from the wrong client is a noop', () => {
+			cache.unlisten( 'CLIENT_1', cb1 ); // cb1 was registered under 'CLIENT_0'
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).not.toHaveBeenCalled();
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).not.toHaveBeenCalled();
+			
+			cb1.mockClear();
+			
+			cache.unlisten( 'CLIENT_0', cb1 ); // now properly removed
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).not.toHaveBeenCalled();
+			expect( cb1 ).not.toHaveBeenCalled();
+			expect( cb2 ).not.toHaveBeenCalled();
+		} );
+		test( 'can share a watcher amongst several clients', () => {
+			expect( cb0 ).not.toHaveBeenCalled();
+			expect( cb1 ).not.toHaveBeenCalled();
+			cache.listen( 'CLIENT_0', cb0 );
+			cache.listen( 'CLIENT_1', cb0 );
+			cache.listen( 'CLIENT_2', cb0 );
+			cache.listen( 'CLIENT_1', cb1 );
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).toHaveBeenCalledTimes( 3 );
+			expect( cb0 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).not.toHaveBeenCalled();
+		} );
+		test( 'further attempts to assign watcher to client already possessing it is a noop', () => {
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).toHaveBeenCalledTimes( 3 );
+			expect( cb0 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).not.toHaveBeenCalled();
+
+			cb0.mockClear();
+			cb1.mockClear();
+			
+			// double assignment will not double notification count
+			// only new cb2 assignment to CLIENT_0 was acknowledge
+			cache.listen( 'CLIENT_0', cb0 );
+			cache.listen( 'CLIENT_1', cb0 );
+			cache.listen( 'CLIENT_2', cb0 );
+			cache.listen( 'CLIENT_1', cb1 );
+			cache.listen( 'CLIENT_0', cb2 );
+
+			cache.broadcastBy( clientId, changes, changedPaths );
+			expect( cb0 ).toHaveBeenCalledTimes( 3 );
+			expect( cb0 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb1 ).toHaveBeenCalledTimes( 1 );
+			expect( cb1 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+			expect( cb2 ).toHaveBeenCalledTimes( 1 );
+			expect( cb2 ).toHaveBeenCalledWith( changes, changedPaths, clientId );
+		} );
+	} );
 } );	

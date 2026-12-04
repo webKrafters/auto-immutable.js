@@ -7,9 +7,7 @@ import type {
 	UpdatePayloadArrayCoreCloneable,
 	UpdatePayloadCore,
 	UpdatePayloadCoreCloneable,
-    Value,
-    ValueObject,
-    ValueObjectCloneable
+    Value
 } from '.';
 
 import clonedeep from '@webkrafters/clone-total';
@@ -33,7 +31,8 @@ export class Connection<T extends Value> {
 
     private _endSourceWatch : () => void;
     private _id : string;
-    private _source : Source<T>
+    private _source : Source<T>;
+
     constructor( id : string, source: Source<T> ){
         this._id = id;
         this._source = source;
@@ -44,9 +43,7 @@ export class Connection<T extends Value> {
 
     get disconnected() {
         if( !this._source ) { return true }
-        if( this._source?.map.get( this._source.key ) instanceof AccessorCache ) {
-            return false;
-        }
+        if( this.cache instanceof AccessorCache ) { return false }
         // addresses eventual gc collection of source immutable when not
         // properly disposed. (i.e. w/o calling Immutable.close(...) prior)
         // istanbul ignore next
@@ -59,9 +56,7 @@ export class Connection<T extends Value> {
 
     @invoke
     disconnect() {
-        this._source.map
-            .get( this._source.key )
-            .unlinkClient( this._id );
+        this.cache.unlinkClient( this._id );
         this._endSourceWatch();
         this._endSourceWatch = undefined;
         this._source = undefined;
@@ -70,9 +65,7 @@ export class Connection<T extends Value> {
     /** @param - defaults to the `GLOBAL_SELECTOR` via the `accessorCache.get` method */
     @invoke
     get( ...propertyPaths : Array<string> ) {
-        return this._source.map
-            .get( this._source.key )
-            .get( this._id, ...propertyPaths );
+        return this.cache.get( this._id, ...propertyPaths );
     }
   
     set( changes : UpdatePayload<T>, onComplete? : Listener ) : void;
@@ -85,20 +78,37 @@ export class Connection<T extends Value> {
     @invoke
     set( changes : any, onComplete: Listener = deps.noop ) : void {
         deps.setValue(
-            this._source.map.get( this._source.key ).origin,
+            this.cache.origin,
             changes,
-            ( changes, paths ) => {
-                const sharedChanges = clonedeep( changes );
-                this._source.map
-                    .get( this._source.key )
-                    .atomize( changes, paths );
-                onComplete(
-                    makeReadonly( sharedChanges ),
-                    makeReadonly( paths )
-                );
+            ( changes, paths, rawPaths ) => {
+                let sharedChanges = clonedeep( changes );
+                this.cache.atomize( changes, rawPaths );
+                sharedChanges = makeReadonly( sharedChanges );
+                const rPaths = makeReadonly( paths );
+                onComplete( sharedChanges, rPaths, this._id );
+                setTimeout(() => this.cache.broadcastBy(
+                    this._id, sharedChanges, rPaths
+                ), 0 );
             }
         );
     }
+
+    /** allows direct subscription to cache updates */
+    @invoke
+    watch( listener : Listener ) {
+        this.cache.listen( this._id, listener );
+    }
+
+    /** allows direct subscription to cache updates */
+    @invoke
+    unwatch( listener : Listener ) {
+        this.cache.unlisten( this._id, listener );
+    }
+
+    private get cache () {
+        return this._source?.map?.get?.( this._source.key );
+    }
+    
 }
 
 function invoke<C>( method: Function, context: C ) {
