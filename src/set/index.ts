@@ -11,7 +11,7 @@ interface ChangeInfoInternal extends ChangeInfo {
 	rawPaths :  ChangeInfo["paths"];
 }
 
-type ChangeHandler = (
+export type ChangeHandler = (
     changes : ChangeInfoInternal["changes"],
     paths : ChangeInfoInternal["paths"],
 	rawPaths : ChangeInfoInternal["rawPaths"]

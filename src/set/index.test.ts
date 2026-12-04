@@ -9,10 +9,6 @@ import {
 	test
 } from '@jest/globals';
 
-import type { Changes, Listener } from '..';
-
-import type { SourceData } from '../test-artifacts/data/create-data-obj';
-
 import {
 	CLEAR_TAG,
 	DELETE_TAG,
@@ -25,9 +21,13 @@ import {
 
 import clonedeep from '@webkrafters/clone-total';
 
-import setValue from '.';
+import setValue, { ChangeHandler } from '.';
 
-import createSourceData from '../test-artifacts/data/create-data-obj';
+import type { Changes } from '..';
+
+import createSourceData, {
+	type SourceData
+} from '../test-artifacts/data/create-data-obj';
 
 type Value = Partial<SourceData>
 
@@ -496,7 +496,7 @@ describe( 'setValue(...)', () => {
 		describe( 'using indexed object resulting in no new change', () => {
 			const _value = withMatrix();
 			let changes : Changes<WithMatrix>;
-			let onChangeMock : Listener;
+			let onChangeMock : ChangeHandler;
 			let origMatrixSlice : WithMatrix[ "matrix" ];
 			let origPlacesSlice : WithMatrix[ "history" ][ "places" ];
 			beforeAll(() => {
