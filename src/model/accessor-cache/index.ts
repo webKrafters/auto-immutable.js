@@ -1,3 +1,6 @@
+import getProperty from '@webkrafters/get-property';
+import TimedMap from '@webkrafters/timed-map';
+
 import {
 	Listener,
 	type AccessorPayload,
@@ -12,7 +15,6 @@ import Accessor from '../accessor';
 
 import PathRepository from './repository/paths';
 import AtomValueRepository from './repository/atom-value';
-import TimedMap from '@webkrafters/timed-map';
 
 class Sorted extends Array<number> {
 	push( item : number ) {
@@ -88,7 +90,8 @@ class AccessorCache<T extends Value> {
 		...propertyPaths : Array<string>
 	) : AccessorResponse<T> {
 		if( !propertyPaths.length ) { propertyPaths = [ GLOBAL_SELECTOR ] }
-		const { ids: pathIds, info } = this._toSourcePathInfo( propertyPaths );
+		const atomicity = calcAtomicity( propertyPaths );
+		const { ids: pathIds, info } = this._toSourcePathInfo( Object.keys( atomicity ) );
 		const regKey = pathIds.join( ':' );
 		if( regKey in this._accessRegister ) {
 			/* dummy call to restart accessor TTL */
@@ -106,8 +109,14 @@ class AccessorCache<T extends Value> {
 		!accessor.hasClient( clientId ) &&
 		accessor.addClient( clientId );
 		const { value } = accessor;
-		const res = {} as typeof accessor.value;
-		for( const k in value ) { res[ info[ k ] ] = value[ k ] }
+		const res = {} as typeof value;
+		for( const k in value ) {
+			for( const query of atomicity[ info[ k ] ] ) {
+				res[ propertyPaths[ query.whichIndex ] ] = query.computed
+					? getProperty( value[ k ], query.computed )._value as Readonly<T>
+					: value[ k ]; 
+			}
+		}
 		return res;
 	}
 
@@ -180,16 +189,67 @@ class AccessorCache<T extends Value> {
 
 	private _toSourcePathInfo( propertyPaths : Array<string> ) {
 		const pathIds = new Sorted();
-		const info = {} as {[pathId:number]:string};
+		const info = {} as {  [pathId : number ] : string };
 		const pathRepo = this._pathRepo;
 		for( let pLen = propertyPaths.length, p = 0; p < pLen; p++ ) {
 			const path = propertyPaths[ p ];
-			const pathId = pathRepo.getPathInfoAt( path ).sourcePathId
+			const pathId = pathRepo.getPathInfoAt( path ).sourcePathId;
 			info[ pathId ] = path;
 			pathIds.push( pathId );
 		}
-		return { info, ids: [ ...pathIds ] }
+		return { info, ids: [ ...pathIds ] };
 	}
 }
 
 export default AccessorCache;
+
+const SPACE_REGEX = /\s+/g;
+
+function calcAtomicity({ length : pLen, ...propertyPaths } : Array<string> ) {
+	const info : {
+		[atomicSegement : string] : Array<{
+			computed : string;
+			whichIndex : number;
+		}>
+	} = {};
+	for( let p = 0; p < pLen; p++ ) {
+		const [ atomic, computed ] = isolateSegments(
+			propertyPaths[ p ].replace( SPACE_REGEX, '' )
+		);
+		if( !( atomic in info ) ) { info[ atomic ] = [] }
+		info[ atomic ].push({ computed, whichIndex: p });
+	}
+	return info;
+}
+
+function isolateSegments( propertyPath : string ) : [
+	atomic : string,
+	computed? : string
+] {
+	const pLen = propertyPath.length;
+	let pos = 0;
+  	while( pos < pLen ) {
+		const p = propertyPath.indexOf( '-', pos );
+		if( p === -1 || p + 1 >= pLen ) { break }
+		const next = propertyPath.charCodeAt( p + 1 );
+		if( next >= 48 && next <= 57 ) {
+			// istanbul ignore next
+			if ( p === 0 ) { return [ '', propertyPath ] }
+			const prev = propertyPath.charCodeAt( p - 1 );
+			if( prev === 46 ) {
+				return [
+					propertyPath.slice( 0, p - 1 ),
+					propertyPath.slice( p )
+				];
+			}
+			if( prev === 91 ) {
+				return [
+					propertyPath.slice( 0, p - 1 ),
+					propertyPath.slice( p - 1 )
+				];
+			}
+		}
+		pos = p + 1;
+	}
+	return [ propertyPath ];
+}

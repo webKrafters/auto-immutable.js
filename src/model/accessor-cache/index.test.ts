@@ -173,24 +173,73 @@ describe( 'AccessorCache class', () => {
 			});
 		} );
 		describe( 'result traits', () => {
-			// setting up original accessor data at ['a[2].v.c', 'a.c[22][3].e[0]']
-			const PATHS = [ 'a[2].v.c', 'a.c[22][3].e[0]' ];
+			// setting up original accessor data at ['a[2].v.c', ..., 'a.c[22][3].e[0]', ...]
+			const PATHS = [
+				'a[2].v.c',
+				'a.-1.v.c',
+				'a.c[  22 ][3].e[ 0]',
+				'a.c[-1][3].e[0]',
+				'a . c [  2 2 ] [ -1 ] . e  .  - 2 ',
+				'a . c [  -0 ] [ -1 ] . e  .  - 2 ',
+				'a.c.  -1 ',
+				'a.c',
+				'a.t.  -1 . 4. ere',
+				'a[2].v.c-',
+				'a . c [  2 2 ] [ -1 ] . e  ',
+				'a . c [  2 2 ] [ 3 ] . user-name  .value',
+    			'-a.-1.v.c'
+			];
 			let result : AccessorResponse<{}>;
 			beforeAll(() => {
 				jest.useFakeTimers();
 				const cache = new AccessorCache({
 					a: {
-						2: { v: { c: { x: 88, y: 99, z: 110 } } },
-						c: { 22: [ 1, 2, 3, { e: [ 92, 'testing' ] } ] }
+						2: {
+							v: {
+								c: {
+									x: 88,
+									y: 99,
+									z: 110
+								}
+							}
+						},
+						c: {
+							22: [ 1, 2, 3, {
+								e: [ 92, 'testing' ],
+								'user-name': { value: 'anyname' }
+							} ]
+						}
 					}
 				});
 				result = cache.get( 'REQUEST_1', ...PATHS );
 				jest.useRealTimers();
 			});
-			test( `ensures that responses are mapped to client supplied paths`, () => {
+			test( `ensures that responses are mapped to client supplied paths exactly as-is`, () => {
 				expect( result ).toEqual({
-					'a[2].v.c': { x: 88, y: 99, z: 110 },
-					'a.c[22][3].e[0]': 92
+					'a . c [  2 2 ] [ -1 ] . e  ': [ 92, 'testing' ],
+    				'a . c [  2 2 ] [ -1 ] . e  .  - 2 ': 92,
+					'a . c [  2 2 ] [ 3 ] . user-name  .value': 'anyname',
+    				'a.-1.v.c': undefined,
+    				'a.c': {
+						22: [ 1, 2, 3, {
+							e: [ 92, 'testing' ],
+    						'user-name': {
+								value: 'anyname'
+							}
+						} ],
+    				},
+    				'a.c.  -1 ': undefined,
+    				'a.c[  22 ][3].e[ 0]': 92,
+    				'a.c[-1][3].e[0]': undefined,
+					'a . c [  -0 ] [ -1 ] . e  .  - 2 ': undefined,
+    				'a.t.  -1 . 4. ere': undefined,
+					'a[2].v.c-': undefined,
+        			'a[2].v.c': {
+        				x: 88,
+        				y: 99,
+						z: 110
+					},
+					'-a.-1.v.c': undefined
 				});
 			} );
 			test( `returns only readonly properties`, () => {
